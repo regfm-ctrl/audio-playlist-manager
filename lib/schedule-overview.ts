@@ -76,3 +76,29 @@ export async function getWeeklyOverview(): Promise<WeeklyOverview> {
   return overview;
 }
 
+
+// A short "fingerprint" of an overview and where it came from: how many breaks and
+// placements it holds, when it was made, which deployment made it and which
+// database it read. Lets two views of the "same" data be compared directly.
+export function overviewMeta(overview: WeeklyOverview) {
+  let breaks = 0;
+  let placements = 0;
+  for (const day of Object.values(overview)) {
+    for (const slot of day) {
+      breaks++;
+      placements += slot.sponsors.length;
+    }
+  }
+  let dbHost = '';
+  try {
+    dbHost = new URL(process.env.DATABASE_URL || '').hostname.split('.')[0];
+  } catch {}
+  return {
+    generated_at: new Date().toISOString(),
+    breaks,
+    placements,
+    deployment: (process.env.VERCEL_GIT_COMMIT_SHA || 'local').slice(0, 7),
+    environment: process.env.VERCEL_ENV || 'local',
+    database: dbHost,
+  };
+}

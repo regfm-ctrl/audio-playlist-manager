@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth';
-import { getWeeklyOverview } from '@/lib/schedule-overview';
+import { getWeeklyOverview, overviewMeta } from '@/lib/schedule-overview';
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get('token')?.value;
@@ -8,5 +8,5 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const overview = await getWeeklyOverview();
-  return NextResponse.json(overview);
+  return NextResponse.json(overview, { headers: { 'X-Overview-Meta': JSON.stringify(overviewMeta(overview)) } });
 }

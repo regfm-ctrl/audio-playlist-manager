@@ -24,10 +24,14 @@ export default function ScheduleOverviewPage() {
   const [isViewer, setIsViewer] = useState(false);
   const [roleLoaded, setRoleLoaded] = useState(false);
   const [query, setQuery] = useState('');
+  const [meta, setMeta] = useState<any>(null);
 
   useEffect(() => {
     fetch('/api/schedule-overview')
-      .then(res => res.ok ? res.json() : null)
+      .then(res => {
+        try { setMeta(JSON.parse(res.headers.get('X-Overview-Meta') || 'null')); } catch {}
+        return res.ok ? res.json() : null;
+      })
       .then(data => { setOverview(data); setLoading(false); })
       .catch(() => setLoading(false));
   }, []);
@@ -170,6 +174,11 @@ export default function ScheduleOverviewPage() {
                 );
               })}
             </div>
+          )}
+          {meta && (
+            <p style={{ fontSize: 11, color: '#999', margin: '18px 0 0' }}>
+              {meta.placements} placements in {meta.breaks} breaks · made {new Date(meta.generated_at).toLocaleTimeString()} · deployment {meta.deployment} ({meta.environment}) · database {meta.database}
+            </p>
           )}
         </div>
       </div>

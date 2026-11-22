@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
-import { getWeeklyOverview } from '@/lib/schedule-overview';
+import { getWeeklyOverview, overviewMeta } from '@/lib/schedule-overview';
 
 // Read-only. Called server-to-server by the Approval Portal to show the Weekly
 // Overview (every sponsor in every break, by day) inside the Portal.
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   }
   try {
     const overview = await getWeeklyOverview();
-    return NextResponse.json({ ok: true, overview });
+    return NextResponse.json({ ok: true, overview, meta: overviewMeta(overview) });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? 'Could not load the overview' }, { status: 500 });
   }
