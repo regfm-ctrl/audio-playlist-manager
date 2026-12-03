@@ -10,6 +10,8 @@ export async function ensureCampaignCategoryColumns() {
   await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS booking_details TEXT`;
   await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS randomize_weekly BOOLEAN DEFAULT false`;
   await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS last_reshuffled_at TIMESTAMPTZ`;
+  // When true, only breaks that start exactly on the hour (:00) may be used.
+  await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS on_the_hour_only BOOLEAN DEFAULT false`;
   await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS audio_files JSONB DEFAULT '[]'`;
   await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS go_live_time TEXT DEFAULT '06:00'`;
   await sql`ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS expiry_time TEXT DEFAULT '22:00'`;

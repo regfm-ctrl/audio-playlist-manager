@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
     audio_file_id, audio_file_name, audio_directory_name, audio_local_path,
     spots_per_week, distribution_type, per_day_counts,
     allowed_days, time_from, time_to, allowed_breaks,
-    position, position_type, start_date, end_date, go_live_time, expiry_time,
+    position, position_type, start_date, end_date, go_live_time, expiry_time, on_the_hour_only,
   } = campaign;
   const positionType = normalizePositionType(position_type);
 
@@ -407,6 +407,7 @@ export async function POST(req: NextRequest) {
     if (day !== null && !allowedDayNums.includes(day)) return false
     const minuteOfDay = parseBreakMinuteOfDay(pl.name)
     if (minuteOfDay !== null && (minuteOfDay < timeFromMinutes || minuteOfDay > timeToMinutes)) return false
+    if (on_the_hour_only && minuteOfDay !== null && minuteOfDay % 60 !== 0) return false
     if (isBreakBlocked(day, minuteOfDay, blockedWindows)) return false
     return true
   })

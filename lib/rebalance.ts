@@ -1,4 +1,5 @@
 import { sql } from '@/lib/db';
+import { ensureCampaignCategoryColumns } from '@/lib/campaign-schema';
 import { addPathToPlaylistOrdered, removePathFromPlaylistLocked } from '@/lib/playlist-ordering';
 import { parseBreakDay, parseBreakTime, parseBreakMinuteOfDay, calculateNextRun } from '@/lib/break-time';
 import { PLAYLIST_FOLDER_ID } from '@/lib/folder-config';
@@ -69,6 +70,7 @@ function findBestDestination(
       if (day !== null && !allowedDayNums.includes(day)) return false;
       const minuteOfDay = parseBreakMinuteOfDay(p.name);
       if (minuteOfDay !== null && (minuteOfDay < fromMin || minuteOfDay > toMin)) return false;
+      if (sched.on_the_hour_only && minuteOfDay !== null && minuteOfDay % 60 !== 0) return false;
       if (isBreakBlocked(day, minuteOfDay, blockedWindows)) return false;
       if ((load.get(p.id) ?? 0) >= maxPerPlaylist) return false;
       if (category && categoriesByPlaylist.get(p.id)?.has(category)) return false;
@@ -80,9 +82,11 @@ function findBestDestination(
 }
 
 async function fetchActiveSchedulesWithCampaigns() {
+  // The query below reads c.on_the_hour_only, so make sure the column exists first.
+  await ensureCampaignCategoryColumns();
   return sql`
     SELECT s.id, s.campaign_id, s.playlist_id, s.playlist_name, s.audio_file_name, s.audio_local_path, s.created_at, s.position_type,
-           c.sponsor_name, c.allowed_days, c.time_from, c.time_to, c.allowed_breaks, c.business_category
+           c.sponsor_name, c.allowed_days, c.time_from, c.time_to, c.allowed_breaks, c.business_category, c.on_the_hour_only
     FROM schedules s
     LEFT JOIN campaigns c ON c.id = s.campaign_id
     WHERE s.is_active = true

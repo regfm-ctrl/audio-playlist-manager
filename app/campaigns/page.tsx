@@ -19,6 +19,7 @@ type Campaign = {
   booking_reference: string | null;
   booking_details: string | null;
   randomize_weekly: boolean;
+  on_the_hour_only?: boolean;
   go_live_time: string | null;
   expiry_time: string | null;
   exclude_from_renewal_reminders: boolean;
@@ -166,6 +167,7 @@ export default function CampaignsPage() {
     extra_flights: [] as { start_date: string; end_date: string }[],
     use_specific_breaks: false,
     randomize_weekly: false,
+    on_the_hour_only: false,
     go_live_time: '06:00',
     expiry_time: '22:00',
     exclude_from_renewal_reminders: false,
@@ -697,6 +699,7 @@ export default function CampaignsPage() {
       extra_flights: [],
       use_specific_breaks: allowedBreaks.length > 0,
       randomize_weekly: !!campaign.randomize_weekly,
+      on_the_hour_only: !!campaign.on_the_hour_only,
       go_live_time: campaign.go_live_time || '06:00',
       expiry_time: campaign.expiry_time || '22:00',
       exclude_from_renewal_reminders: !!campaign.exclude_from_renewal_reminders,
@@ -1242,6 +1245,19 @@ export default function CampaignsPage() {
                   Randomize weekly
                   <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
                     Every Monday, automatically pick a fresh set of breaks (same days/spots/time range), avoiding last week's exact times where possible — so the same ad isn't always heard at the same time each week.
+                  </div>
+                </label>
+              </div>
+
+              {/* On the hour only */}
+              <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'flex-start', gap: 8, background: '#2a2a2c', borderRadius: 8, padding: '10px 12px' }}>
+                <input type="checkbox" id="on_the_hour_only" checked={form.on_the_hour_only}
+                  onChange={e => setForm(f => ({ ...f, on_the_hour_only: e.target.checked }))}
+                  style={{ marginTop: 3, accentColor: '#0071e3' }} />
+                <label htmlFor="on_the_hour_only" style={{ fontSize: 13, color: '#ddd', cursor: 'pointer' }}>
+                  On the hour only
+                  <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
+                    Only use breaks that start exactly on the hour (e.g. 9:00am, 10:00am). Breaks at :15, :30 and :45 are skipped, including when the weekly randomise picks new times.
                   </div>
                 </label>
               </div>

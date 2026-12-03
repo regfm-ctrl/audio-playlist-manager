@@ -258,6 +258,7 @@ async function reshuffleOneCampaignLocked(campaign: any, accessToken: string, lo
     if (day !== null && !allowedDayNums.includes(day)) return false;
     const minuteOfDay = parseBreakMinuteOfDay(pl.name);
     if (minuteOfDay !== null && (minuteOfDay < timeFromMinutes || minuteOfDay > timeToMinutes)) return false;
+    if (campaign.on_the_hour_only && minuteOfDay !== null && minuteOfDay % 60 !== 0) return false;
     if (isBreakBlocked(day, minuteOfDay, blockedWindows)) return false;
     return true;
   });
