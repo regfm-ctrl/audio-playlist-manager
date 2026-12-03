@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { reorderForGap } from '@/lib/spot-spacing'
 import { sql } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
 import { ensureCampaignCategoryColumns } from '@/lib/campaign-schema';
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
     audio_file_id, audio_file_name, audio_directory_name, audio_local_path,
     spots_per_week, distribution_type, per_day_counts,
     allowed_days, time_from, time_to, allowed_breaks,
-    position, position_type, start_date, end_date, go_live_time, expiry_time, on_the_hour_only,
+    position, position_type, start_date, end_date, go_live_time, expiry_time, on_the_hour_only, min_gap_hours,
   } = campaign;
   const positionType = normalizePositionType(position_type);
 
@@ -472,7 +473,7 @@ export async function POST(req: NextRequest) {
   // intent of "even"/"random" distribution), only reusing an exact time —
   // with a different block — if there aren't enough distinct times to hit
   // the target count.
-  function spreadAcrossHours(pool: { id: string; name: string }[], count: number, shuffle: boolean, loadByPlaylist: Map<string, number>): { id: string; name: string }[] {
+  function spreadAcrossHours(pool: { id: string; name: string }[], count: number, shuffle: boolean, loadByPlaylist: Map<string, number>, takenKeys: string[] = []): { id: string; name: string }[] {
     if (count <= 0 || pool.length === 0) return []
     const groups = new Map<string, { id: string; name: string }[]>()
     for (const pl of pool) {
@@ -506,6 +507,9 @@ export async function POST(req: NextRequest) {
       const [dayB, minB] = b.split('-').map(Number)
       return (dayA - dayB) || (minA - minB)
     })
+
+    // Keep spots at least min_gap_hours apart on the same day where possible
+    groupKeys = reorderForGap(groupKeys, count, Number(min_gap_hours) || 0, takenKeys)
 
     const pickLeastLoaded = (candidates: { id: string; name: string }[]) =>
       candidates.slice().sort((a, b) => (loadByPlaylist.get(a.id) ?? 0) - (loadByPlaylist.get(b.id) ?? 0))[0]
@@ -550,7 +554,7 @@ export async function POST(req: NextRequest) {
       selectedSlots.push(...dayAnchors)
       const needed = Math.max(0, target - dayAnchors.length)
       const dayRemainingPool = remainingPool.filter(pl => parseBreakDay(pl.name) === dayNum)
-      const picked = spreadAcrossHours(dayRemainingPool, needed, true, loadByPlaylist).map(pl => ({ ...pl, day: dayNum, scheduledFor: '' }))
+      const picked = spreadAcrossHours(dayRemainingPool, needed, true, loadByPlaylist, dayAnchors.map(a => `${a.day}-${parseBreakMinuteOfDay(a.name) ?? 0}`)).map(pl => ({ ...pl, day: dayNum, scheduledFor: '' }))
       selectedSlots.push(...picked)
     }
   } else {
@@ -558,7 +562,7 @@ export async function POST(req: NextRequest) {
     const keptAnchors = anchorPool.slice(0, target)
     selectedSlots.push(...keptAnchors)
     const needed = Math.max(0, target - keptAnchors.length)
-    const picked = spreadAcrossHours(remainingPool, needed, distribution_type === 'random', loadByPlaylist)
+    const picked = spreadAcrossHours(remainingPool, needed, distribution_type === 'random', loadByPlaylist, keptAnchors.map(a => `${a.day}-${parseBreakMinuteOfDay(a.name) ?? 0}`))
       .map(pl => ({ ...pl, day: parseBreakDay(pl.name) ?? 0, scheduledFor: '' }))
     selectedSlots.push(...picked)
   }

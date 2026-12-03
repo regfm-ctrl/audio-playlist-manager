@@ -52,6 +52,7 @@ function summarizeCampaignChanges(before: any, after: any, beforeFiles: any[], a
   if ((before.position_type || 'middle') !== (after.position_type || 'middle')) changes.push(`position "${before.position_type || 'middle'}" → "${after.position_type || 'middle'}"`);
   if ((before.start_date || null) !== (after.start_date || null)) changes.push(`start date ${before.start_date} → ${after.start_date}`);
   if ((before.end_date || null) !== (after.end_date || null)) changes.push(`end date ${before.end_date || 'ongoing'} → ${after.end_date || 'ongoing'}`);
+  if ((Number(before.min_gap_hours) || 0) !== (Number(after.min_gap_hours) || 0)) changes.push(`minimum gap ${Number(before.min_gap_hours) || 0}h → ${Number(after.min_gap_hours) || 0}h`);
   if (!!before.on_the_hour_only !== !!after.on_the_hour_only) changes.push(`on the hour only ${before.on_the_hour_only ? 'on' : 'off'} → ${after.on_the_hour_only ? 'on' : 'off'}`);
   if (!!before.randomize_weekly !== !!after.randomize_weekly) changes.push(`randomize weekly ${before.randomize_weekly ? 'on' : 'off'} → ${after.randomize_weekly ? 'on' : 'off'}`);
   if (!!before.exclude_from_renewal_reminders !== !!after.exclude_from_renewal_reminders) changes.push(`renewal reminders ${before.exclude_from_renewal_reminders ? 'excluded' : 'included'} → ${after.exclude_from_renewal_reminders ? 'excluded' : 'included'}`);
@@ -113,7 +114,7 @@ export async function POST(req: NextRequest) {
     sponsor_name, business_category, audio_file_id, audio_file_name, audio_directory_name, audio_local_path, audio_files,
     spots_per_week, distribution_type, per_day_counts,
     allowed_days, time_from, time_to, allowed_breaks,
-    position, position_type, start_date, end_date, booking_reference, booking_details, randomize_weekly, on_the_hour_only, go_live_time, expiry_time,
+    position, position_type, start_date, end_date, booking_reference, booking_details, randomize_weekly, on_the_hour_only, min_gap_hours, go_live_time, expiry_time,
     exclude_from_renewal_reminders, portal_client_id, portal_client_name, portal_client_url,
   } = await req.json();
 
@@ -130,14 +131,14 @@ export async function POST(req: NextRequest) {
       sponsor_name, business_category, audio_file_id, audio_file_name, audio_directory_name, audio_local_path, audio_files,
       spots_per_week, distribution_type, per_day_counts,
       allowed_days, time_from, time_to, allowed_breaks,
-      position, position_type, start_date, end_date, created_by, booking_reference, booking_details, randomize_weekly, on_the_hour_only,
+      position, position_type, start_date, end_date, created_by, booking_reference, booking_details, randomize_weekly, on_the_hour_only, min_gap_hours,
       go_live_time, expiry_time, exclude_from_renewal_reminders, portal_client_id, portal_client_name, portal_client_url
     ) VALUES (
       ${sponsor_name}, ${business_category || null}, ${firstFile.id ?? ''}, ${firstFile.name ?? ''}, ${firstFile.dir ?? ''}, ${firstFile.localPath ?? audio_local_path},
       ${JSON.stringify(filesList)},
       ${spots_per_week}, ${distribution_type}, ${per_day_counts ? JSON.stringify(per_day_counts) : null},
       ${allowed_days ?? null}, ${time_from ?? null}, ${time_to ?? null}, ${allowed_breaks ?? null},
-      ${position ?? -1}, ${position_type || 'middle'}, ${start_date}, ${end_date ?? null}, ${user.username}, ${booking_reference || null}, ${booking_details || null}, ${!!randomize_weekly}, ${!!on_the_hour_only},
+      ${position ?? -1}, ${position_type || 'middle'}, ${start_date}, ${end_date ?? null}, ${user.username}, ${booking_reference || null}, ${booking_details || null}, ${!!randomize_weekly}, ${!!on_the_hour_only}, ${Math.max(0, Math.floor(Number(min_gap_hours) || 0))},
       ${go_live_time || '06:00'}, ${expiry_time || '22:00'}, ${!!exclude_from_renewal_reminders}, ${portal_client_id || null}, ${portal_client_name || null}, ${portal_client_url || null}
     ) RETURNING *
   `;
@@ -200,7 +201,7 @@ export async function PATCH(req: NextRequest) {
     sponsor_name, business_category, audio_file_id, audio_file_name, audio_directory_name, audio_local_path, audio_files,
     spots_per_week, distribution_type, per_day_counts,
     allowed_days, time_from, time_to, allowed_breaks,
-    position, position_type, start_date, end_date, booking_reference, booking_details, randomize_weekly, on_the_hour_only, go_live_time, expiry_time,
+    position, position_type, start_date, end_date, booking_reference, booking_details, randomize_weekly, on_the_hour_only, min_gap_hours, go_live_time, expiry_time,
     exclude_from_renewal_reminders, portal_client_id, portal_client_name, portal_client_url,
   } = body;
 
@@ -250,6 +251,7 @@ export async function PATCH(req: NextRequest) {
       booking_details = ${booking_details || null},
       randomize_weekly = ${!!randomize_weekly},
       on_the_hour_only = ${!!on_the_hour_only},
+      min_gap_hours = ${Math.max(0, Math.floor(Number(min_gap_hours) || 0))},
       go_live_time = ${go_live_time || '06:00'},
       expiry_time = ${expiry_time || '22:00'},
       exclude_from_renewal_reminders = ${!!exclude_from_renewal_reminders},

@@ -8,6 +8,7 @@ import { PLAYLIST_FOLDER_ID } from '@/lib/folder-config';
 import { ensureCampaignCategoryColumns } from '@/lib/campaign-schema';
 import { logActivity } from '@/lib/activity';
 import { getBlockedWindows, isBreakBlocked } from '@/lib/blocked-windows';
+import { reorderForGap } from '@/lib/spot-spacing';
 
 // Returns YYYY-MM-DD of the most recent Monday in Melbourne time (today's
 // date if today is itself a Monday). Used as the weekly reshuffle boundary.
@@ -123,7 +124,8 @@ function pickRandomAvoiding(
   pool: { id: string; name: string }[],
   count: number,
   avoidKeys: Set<string>,
-  loadByPlaylist: Map<string, number>
+  loadByPlaylist: Map<string, number>,
+  minGapHours: number = 0
 ): { id: string; name: string }[] {
   if (count <= 0 || pool.length === 0) return [];
   const groups = new Map<string, { id: string; name: string }[]>();
@@ -151,7 +153,8 @@ function pickRandomAvoiding(
   const allKeys = Array.from(groups.keys());
   const preferred = allKeys.filter(k => !avoidKeys.has(k)).sort(byLoadThenRandom);
   const fallback = allKeys.filter(k => avoidKeys.has(k)).sort(byLoadThenRandom);
-  const orderedKeys = [...preferred, ...fallback];
+  // Spread the spots out: keep them at least minGapHours apart on the same day where possible.
+  const orderedKeys = reorderForGap([...preferred, ...fallback], count, minGapHours);
 
   const pickLeastLoaded = (candidates: { id: string; name: string }[]) =>
     candidates.slice().sort((a, b) => (loadByPlaylist.get(a.id) ?? 0) - (loadByPlaylist.get(b.id) ?? 0))[0];
@@ -297,10 +300,10 @@ async function reshuffleOneCampaignLocked(campaign: any, accessToken: string, lo
       const dayNum = parseInt(dayStr);
       const dayPool = pool.filter((pl: any) => parseBreakDay(pl.name) === dayNum);
       const dayAvoid = new Set([...avoidKeys].filter(k => k.startsWith(`${dayNum}-`)));
-      picked.push(...pickRandomAvoiding(dayPool, count as number, dayAvoid, loadByPlaylist));
+      picked.push(...pickRandomAvoiding(dayPool, count as number, dayAvoid, loadByPlaylist, Number(campaign.min_gap_hours) || 0));
     }
   } else {
-    picked = pickRandomAvoiding(pool, campaign.spots_per_week, avoidKeys, loadByPlaylist);
+    picked = pickRandomAvoiding(pool, campaign.spots_per_week, avoidKeys, loadByPlaylist, Number(campaign.min_gap_hours) || 0);
   }
 
   // Update the shared load map immediately with this campaign's own

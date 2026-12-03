@@ -20,6 +20,7 @@ type Campaign = {
   booking_details: string | null;
   randomize_weekly: boolean;
   on_the_hour_only?: boolean;
+  min_gap_hours?: number;
   go_live_time: string | null;
   expiry_time: string | null;
   exclude_from_renewal_reminders: boolean;
@@ -168,6 +169,7 @@ export default function CampaignsPage() {
     use_specific_breaks: false,
     randomize_weekly: false,
     on_the_hour_only: false,
+    min_gap_hours: 0,
     go_live_time: '06:00',
     expiry_time: '22:00',
     exclude_from_renewal_reminders: false,
@@ -700,6 +702,7 @@ export default function CampaignsPage() {
       use_specific_breaks: allowedBreaks.length > 0,
       randomize_weekly: !!campaign.randomize_weekly,
       on_the_hour_only: !!campaign.on_the_hour_only,
+      min_gap_hours: Number(campaign.min_gap_hours) || 0,
       go_live_time: campaign.go_live_time || '06:00',
       expiry_time: campaign.expiry_time || '22:00',
       exclude_from_renewal_reminders: !!campaign.exclude_from_renewal_reminders,
@@ -1260,6 +1263,21 @@ export default function CampaignsPage() {
                     Only use breaks that start exactly on the hour (e.g. 9:00am, 10:00am). Breaks at :15, :30 and :45 are skipped, including when the weekly randomise picks new times.
                   </div>
                 </label>
+              </div>
+
+              {/* Minimum gap between spots */}
+              <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'flex-start', gap: 8, background: '#2a2a2c', borderRadius: 8, padding: '10px 12px' }}>
+                <div style={{ fontSize: 13, color: '#ddd', flex: 1 }}>
+                  Minimum gap between spots (same day)
+                  <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>
+                    Keeps a campaign's spots apart on the same day, so it isn't heard at 8am and again at 9am. If there aren't enough breaks far enough apart, it uses the widest gaps it can still find.
+                  </div>
+                </div>
+                <select value={form.min_gap_hours} onChange={e => setForm(f => ({ ...f, min_gap_hours: Number(e.target.value) }))}
+                  style={{ ...S.input, width: 130, background: '#4a4a4c', color: 'white', colorScheme: 'dark' }}>
+                  <option value={0}>No minimum</option>
+                  {[2, 3, 4, 5, 6].map(h => <option key={h} value={h}>{h} hours</option>)}
+                </select>
               </div>
 
               {/* Per day counts */}

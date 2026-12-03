@@ -1,5 +1,6 @@
 import { sql } from '@/lib/db';
 import { ensureCampaignCategoryColumns } from '@/lib/campaign-schema';
+import { nearestGap } from '@/lib/spot-spacing';
 import { addPathToPlaylistOrdered, removePathFromPlaylistLocked } from '@/lib/playlist-ordering';
 import { parseBreakDay, parseBreakTime, parseBreakMinuteOfDay, calculateNextRun } from '@/lib/break-time';
 import { PLAYLIST_FOLDER_ID } from '@/lib/folder-config';
@@ -53,7 +54,8 @@ function findBestDestination(
   load: Map<string, number>,
   categoriesByPlaylist: Map<string, Set<string>>,
   maxPerPlaylist: number,
-  blockedWindows: BlockedWindow[]
+  blockedWindows: BlockedWindow[],
+  campaignSpots?: Map<number, Map<number, string>>
 ): { id: string; name: string } | null {
   const allowedDayNums = sched.allowed_days ? sched.allowed_days.split(',').map(Number) : [0, 1, 2, 3, 4, 5, 6];
   const [fh, fm] = sched.time_from ? sched.time_from.split(':').map(Number) : [0, 0];
@@ -78,6 +80,28 @@ function findBestDestination(
     })
     .sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0));
 
+  // Minimum gap between this campaign's spots on the same day: prefer a
+  // destination far enough from the campaign's other spots; if none is,
+  // fall back to the widest gap on offer (a preference, not a hard rule).
+  const gapMin = (Number(sched.min_gap_hours) || 0) * 60;
+  if (gapMin > 0 && campaignSpots && sched.campaign_id) {
+    const siblings: string[] = [];
+    for (const [schedId, name] of campaignSpots.get(sched.campaign_id) ?? []) {
+      if (schedId !== sched.id) siblings.push(`${parseBreakDay(name) ?? 0}-${parseBreakMinuteOfDay(name) ?? 0}`);
+    }
+    if (siblings.length > 0) {
+      const gapOf = (p: { name: string }) => nearestGap(`${parseBreakDay(p.name) ?? 0}-${parseBreakMinuteOfDay(p.name) ?? 0}`, siblings);
+      const withGap = candidates.map((p, i) => ({ p, i, gap: gapOf(p) }));
+      withGap.sort((a, b) => {
+        const aOk = a.gap >= gapMin ? 0 : 1, bOk = b.gap >= gapMin ? 0 : 1;
+        if (aOk !== bOk) return aOk - bOk;
+        if (aOk === 1 && a.gap !== b.gap) return b.gap - a.gap;
+        return a.i - b.i; // keep the least-loaded order
+      });
+      return withGap[0]?.p ?? null;
+    }
+  }
+
   return candidates[0] ?? null;
 }
 
@@ -86,11 +110,23 @@ async function fetchActiveSchedulesWithCampaigns() {
   await ensureCampaignCategoryColumns();
   return sql`
     SELECT s.id, s.campaign_id, s.playlist_id, s.playlist_name, s.audio_file_name, s.audio_local_path, s.created_at, s.position_type,
-           c.sponsor_name, c.allowed_days, c.time_from, c.time_to, c.allowed_breaks, c.business_category, c.on_the_hour_only
+           c.sponsor_name, c.allowed_days, c.time_from, c.time_to, c.allowed_breaks, c.business_category, c.on_the_hour_only, c.min_gap_hours
     FROM schedules s
     LEFT JOIN campaigns c ON c.id = s.campaign_id
     WHERE s.is_active = true
   `;
+}
+
+// campaign id -> (schedule id -> playlist name), kept up to date as moves are
+// planned so the minimum-gap check sees where a campaign's other spots are.
+function buildCampaignSpots(rows: any[]): Map<number, Map<number, string>> {
+  const map = new Map<number, Map<number, string>>();
+  for (const r of rows) {
+    if (!r.campaign_id) continue;
+    if (!map.has(r.campaign_id)) map.set(r.campaign_id, new Map());
+    map.get(r.campaign_id)!.set(r.id, r.playlist_name);
+  }
+  return map;
 }
 
 function buildLoadAndCategoryMaps(allPlaylists: { id: string; name: string }[], byPlaylist: Map<string, any[]>) {
@@ -122,6 +158,7 @@ export async function computeRebalancePlan(maxPerPlaylist: number, accessToken: 
   }
 
   const { load, categoriesByPlaylist } = buildLoadAndCategoryMaps(allPlaylists, byPlaylist);
+  const campaignSpots = buildCampaignSpots(rows as any[]);
 
   const moves: RebalanceMove[] = [];
   const skipped: RebalanceSkipped[] = [];
@@ -144,7 +181,7 @@ export async function computeRebalancePlan(maxPerPlaylist: number, accessToken: 
         continue;
       }
 
-      const dest = findBestDestination(sched, plId, allPlaylists, load, categoriesByPlaylist, maxPerPlaylist, blockedWindows);
+      const dest = findBestDestination(sched, plId, allPlaylists, load, categoriesByPlaylist, maxPerPlaylist, blockedWindows, campaignSpots);
       if (!dest) {
         skipped.push({
           scheduleId: sched.id, sponsorName: sched.sponsor_name || sched.audio_file_name, playlistName: sched.playlist_name,
@@ -167,6 +204,7 @@ export async function computeRebalancePlan(maxPerPlaylist: number, accessToken: 
 
       load.set(plId, (load.get(plId) ?? 1) - 1);
       load.set(dest.id, (load.get(dest.id) ?? 0) + 1);
+      campaignSpots.get(sched.campaign_id)?.set(sched.id, dest.name);
       const category = sched.business_category ? sched.business_category.toLowerCase() : null;
       if (category) {
         if (!categoriesByPlaylist.has(dest.id)) categoriesByPlaylist.set(dest.id, new Set());
@@ -205,6 +243,7 @@ export async function computeCategoryConflictFixPlan(accessToken: string): Promi
     fullByPlaylist.get(r.playlist_id)!.push(r);
   }
   const { load, categoriesByPlaylist } = buildLoadAndCategoryMaps(allPlaylists, fullByPlaylist);
+  const campaignSpots = buildCampaignSpots(allRows as any[]);
 
   // A generous cap — this fixer isn't count-based, so "max" here just needs
   // to be high enough not to itself become the limiting factor when picking
@@ -236,7 +275,7 @@ export async function computeCategoryConflictFixPlan(accessToken: string): Promi
       const toMove = group.filter((s: any) => s.campaign_id !== keepCampaignId);
 
       for (const sched of toMove) {
-        const dest = findBestDestination(sched, plId, allPlaylists, load, categoriesByPlaylist, EFFECTIVE_MAX, blockedWindows);
+        const dest = findBestDestination(sched, plId, allPlaylists, load, categoriesByPlaylist, EFFECTIVE_MAX, blockedWindows, campaignSpots);
         if (!dest) {
           skipped.push({
             scheduleId: sched.id, sponsorName: sched.sponsor_name || sched.audio_file_name, playlistName: sched.playlist_name,
@@ -259,6 +298,7 @@ export async function computeCategoryConflictFixPlan(accessToken: string): Promi
 
         load.set(plId, (load.get(plId) ?? 1) - 1);
         load.set(dest.id, (load.get(dest.id) ?? 0) + 1);
+        campaignSpots.get(sched.campaign_id)?.set(sched.id, dest.name);
         const category = sched.business_category.toLowerCase();
         if (!categoriesByPlaylist.has(dest.id)) categoriesByPlaylist.set(dest.id, new Set());
         categoriesByPlaylist.get(dest.id)!.add(category);
