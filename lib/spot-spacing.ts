@@ -42,3 +42,24 @@ export function reorderForGap(keys: string[], count: number, gapHours: number, t
   }
   return [...chosen, ...deferred];
 }
+
+// For an edited campaign: of the spots it already has, keep the ones that
+// respect the minimum gap and hand back the rest, so only those get picked
+// again. Spots are taken in time order, so the earliest in each day stays
+// put. Nothing is dropped when the gap is 0.
+export function keepSpotsRespectingGap<T extends { day: number; name: string }>(
+  spots: T[],
+  gapHours: number,
+  minuteOf: (name: string) => number
+): T[] {
+  const gapMin = Math.max(0, Number(gapHours) || 0) * 60;
+  if (gapMin <= 0) return spots;
+  const ordered = [...spots].sort((a, b) => (a.day - b.day) || (minuteOf(a.name) - minuteOf(b.name)));
+  const kept: T[] = [];
+  const keptKeys: string[] = [];
+  for (const s of ordered) {
+    const key = `${s.day}-${minuteOf(s.name)}`;
+    if (nearestGap(key, keptKeys) >= gapMin) { kept.push(s); keptKeys.push(key); }
+  }
+  return kept;
+}

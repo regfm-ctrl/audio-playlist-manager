@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { reorderForGap } from '@/lib/spot-spacing'
+import { reorderForGap, keepSpotsRespectingGap } from '@/lib/spot-spacing'
 import { sql } from '@/lib/db';
 import { verifyToken } from '@/lib/auth';
 import { ensureCampaignCategoryColumns } from '@/lib/campaign-schema';
@@ -465,6 +465,10 @@ export async function POST(req: NextRequest) {
     return [...unique, ...dupes]
   }
   anchorPool = dedupeByTimeFirst(anchorPool)
+
+  // A campaign edited after the minimum gap was introduced may already have spots that sit too close
+  // together. Keep the ones that respect the gap and let the rest be picked again (shown in the preview).
+  anchorPool = keepSpotsRespectingGap(anchorPool, Number(min_gap_hours) || 0, name => parseBreakMinuteOfDay(name) ?? 0)
 
   const anchorIds = new Set(anchorPool.map(a => a.id))
   const remainingPool = matching.filter(pl => !anchorIds.has(pl.id))
