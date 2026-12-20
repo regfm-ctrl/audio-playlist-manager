@@ -201,6 +201,7 @@ export default function AdminPage() {
           <a href="/campaigns" style={S.navItem}><IconCampaign /> Campaigns</a>
           <a href="/schedule-overview" style={S.navItem}><IconOverview /> Weekly Overview</a>
           <a href="/rebalance" style={S.navItem}><IconRebalance /> Rebalance</a>
+          <a href="/break-check" style={S.navItem}><IconAudit /> Break Check</a>
           <a href="/admin" style={S.navItemActive}><IconAdmin /> Admin</a>
         </div>
         <div style={{ flex: 1 }} />

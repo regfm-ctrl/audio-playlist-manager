@@ -3,6 +3,10 @@
     {
       "path": "/api/schedules/run",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/break-check",
+      "schedule": "0 19 * * *"
     }
   ]
 }
