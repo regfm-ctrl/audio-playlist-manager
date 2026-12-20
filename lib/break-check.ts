@@ -1,6 +1,6 @@
 import { sql } from '@/lib/db';
 import { getValidAccessToken } from '@/lib/google-tokens';
-import { parseBreakDay, parseBreakTime } from '@/lib/break-time';
+import { melbourneWallTimeToUTC, parseBreakDay, parseBreakTime } from '@/lib/break-time';
 import { BREAK_LOG_FOLDERS } from '@/lib/break-check-config';
 import { loadRosterForDate, RosterMatch } from '@/lib/roster';
 import {
@@ -11,6 +11,10 @@ import {
 // Checks a day's sponsorship breaks against what the studios' RadioBOSS logs say
 // really played, and keeps the answer so the report page (and later reports)
 // can show it without re-reading Drive every time.
+
+// How long before a break a new placement must have been added to be expected in it (RadioBOSS loads a
+// break's playlist a few minutes ahead, and the files take a little while to reach the studios).
+export const ADDED_BEFORE_BREAK_MINUTES = 15;
 
 export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -107,7 +111,7 @@ function hhmmToMinutes(s: string | null | undefined, fallback: number): number {
 export async function getExpectedBreaks(date: string): Promise<ExpectedBreak[]> {
   const weekday = weekdayOf(date);
   const rows = (await sql`
-    SELECT s.playlist_name, s.audio_file_name, c.sponsor_name, c.start_date, c.end_date, c.go_live_time, c.expiry_time
+    SELECT s.playlist_name, s.audio_file_name, s.created_at, c.sponsor_name, c.start_date, c.end_date, c.go_live_time, c.expiry_time
     FROM schedules s
     LEFT JOIN campaigns c ON c.id = s.campaign_id
     WHERE s.is_active = true
@@ -127,6 +131,14 @@ export async function getExpectedBreaks(date: string): Promise<ExpectedBreak[]> 
     if (start && date === start && minute < hhmmToMinutes(r.go_live_time, 6 * 60)) continue;
     if (end && date > end) continue;
     if (end && date === end && minute > hhmmToMinutes(r.expiry_time, 22 * 60)) continue;
+
+    // A spot only counts for a break if it was already in the schedule shortly before that break aired.
+    // Without this, something added at 2:30pm would show as "not heard" in every earlier break that day.
+    if (r.created_at) {
+      const [y, mo, d] = date.split('-').map(Number);
+      const breakAt = melbourneWallTimeToUTC(y, mo, d, t.hour, t.minute).getTime();
+      if (new Date(r.created_at).getTime() > breakAt - ADDED_BEFORE_BREAK_MINUTES * 60 * 1000) continue;
+    }
 
     let b = byMinute.get(minute);
     if (!b) byMinute.set(minute, (b = { day: weekday, minuteOfDay: minute, spots: [] }));
