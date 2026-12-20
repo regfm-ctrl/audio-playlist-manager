@@ -250,7 +250,7 @@ export default function BreakCheckPage() {
                                   </td>
                                   <td style={{ ...S.td, fontSize: 12 }}>
                                     {b.playedSpots.length > 0 && <div>{b.playedSpots.join(' · ')}</div>}
-                                    {b.missingSpots.length > 0 && <div style={{ color: '#b3261e' }}>Not heard: {b.missingSpots.map((s) => s.sponsor).join(', ')}</div>}
+                                    {b.missingSpots.length > 0 && <div style={{ color: '#b3261e' }}>Not heard: {b.missingSpots.map((s) => `${s.sponsor} (${s.file.replace(/\.[a-z0-9]{3,4}$/i, '')})`).join(', ')}</div>}
                                     {b.playedSpots.length === 0 && b.missingSpots.length === 0 && <span style={{ color: '#bbb' }}>{b.expectedSpots.map((s) => s.sponsor).join(', ') || '—'}</span>}
                                   </td>
                                   <td style={{ ...S.td, fontSize: 12, color: '#666' }}>{[b.note, ...b.flags].filter(Boolean).join(' · ')}</td>

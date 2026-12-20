@@ -28,6 +28,7 @@ export const RELAY_STUDIO: Record<string, Studio> = { '0': 'Bairnsdale', '1': 'L
 export const BREAK_RULES = {
   onTimeMinutes: 10, // within this many minutes of the scheduled time = on time (breaks start after the current song ends, so a few minutes either way is normal)
   windowMinutes: 45, // a break played within this window of its slot still counts as that break
+  itemsSettleMinutes: 5, // today's log must reach this far past a break's start before its spots are judged
   duplicateSeconds: 10, // two starts of the same break this close together are one play
 };
 
@@ -338,13 +339,21 @@ export function evaluateBreaks(input: EvaluateInput): { results: BreakResult[]; 
         base.status = Math.abs(off) <= BREAK_RULES.onTimeMinutes ? 'on_time' : off > 0 ? 'late' : 'early';
       }
       if (p.duplicateStarts > 0) base.flags.push('start logged twice');
-      if (p.itemsExpected > p.itemsPlayed.length && p.itemsPlayed.length > 0) {
-        base.stoppedEarly = { played: p.itemsPlayed.length, of: p.itemsExpected };
-        base.flags.push(`only ${p.itemsPlayed.length} of ${p.itemsExpected} items played`);
+      // The log reaches us a few minutes behind the studio. While it hasn't yet covered the whole break
+      // (a break runs a couple of minutes), the later items may simply not be written yet, so don't judge them.
+      const playLog = logOf(p.studio);
+      const stillWriting = nowSec !== null && (playLog?.lastSec ?? 0) < p.startSec + BREAK_RULES.itemsSettleMinutes * 60;
+      if (stillWriting) {
+        base.flags.push('spots not confirmed yet (log still catching up)');
+      } else {
+        if (p.itemsExpected > p.itemsPlayed.length && p.itemsPlayed.length > 0) {
+          base.stoppedEarly = { played: p.itemsPlayed.length, of: p.itemsExpected };
+          base.flags.push(`only ${p.itemsPlayed.length} of ${p.itemsExpected} items played`);
+        }
+        const playedSet = new Set(p.itemsPlayed.map(normaliseSpot));
+        base.missingSpots = b.spots.filter((s) => !playedSet.has(normaliseSpot(s.file)));
+        if (base.missingSpots.length) base.flags.push(`${base.missingSpots.length} scheduled spot${base.missingSpots.length > 1 ? 's' : ''} not in the break`);
       }
-      const playedSet = new Set(p.itemsPlayed.map(normaliseSpot));
-      base.missingSpots = b.spots.filter((s) => !playedSet.has(normaliseSpot(s.file)));
-      if (base.missingSpots.length) base.flags.push(`${base.missingSpots.length} scheduled spot${base.missingSpots.length > 1 ? 's' : ''} not in the break`);
       results.push(base);
       continue;
     }
