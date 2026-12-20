@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { fmtClock } from '@/lib/break-log';
 
 type Studio = 'Bairnsdale' | 'Lakes Entrance';
-type Status = 'on_time' | 'late' | 'early' | 'off_air' | 'wrong_playlist' | 'missed' | 'pending' | 'no_log';
+type Status = 'on_time' | 'late' | 'early' | 'off_air' | 'wrong_playlist' | 'missed' | 'pending' | 'no_log' | 'not_rostered';
 
 type BreakRow = {
   minuteOfDay: number; label: string; status: Status; onAirStudio: Studio; onAirAssumed: boolean;
@@ -40,6 +40,7 @@ const STATUS: Record<Status, { label: string; bg: string; fg: string }> = {
   missed: { label: 'Missed', bg: '#fde7e7', fg: '#b3261e' },
   pending: { label: 'Waiting', bg: '#eef0f3', fg: '#666' },
   no_log: { label: 'No log', bg: '#eef0f3', fg: '#666' },
+  not_rostered: { label: 'Not rostered', bg: '#eef0f3', fg: '#888' },
 };
 
 function addDays(date: string, n: number) {
@@ -144,7 +145,7 @@ export default function BreakCheckPage() {
   };
   const Icon = ({ d }: { d: string }) => <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d={d} /></svg>;
 
-  const rows = data ? (onlyProblems ? data.breaks.filter((b) => !['on_time', 'pending'].includes(b.status) || b.flags.length || b.missingSpots.length) : data.breaks) : [];
+  const rows = data ? (onlyProblems ? data.breaks.filter((b) => !['on_time', 'pending', 'not_rostered'].includes(b.status) || b.flags.length || b.missingSpots.length) : data.breaks) : [];
   const sm = data?.summary;
   const problems = sm ? sm.missed + sm.off_air + sm.wrong_playlist + sm.late + sm.early : 0;
 
@@ -207,6 +208,7 @@ export default function BreakCheckPage() {
                       ['Not on air', sm.off_air, STATUS.off_air.fg],
                       ['Wrong playlist', sm.wrong_playlist, STATUS.wrong_playlist.fg],
                       ['Waiting / no log', sm.pending + sm.no_log, '#666'],
+                      ['Not rostered', sm.not_rostered ?? 0, '#888'],
                     ] as [string, number, string][]).map(([label, n, color]) => (
                       <div key={label} style={{ ...S.card, margin: 0, padding: '10px 16px', minWidth: 108 }}>
                         <div style={{ fontSize: 22, fontWeight: 500, color }}>{n}</div>

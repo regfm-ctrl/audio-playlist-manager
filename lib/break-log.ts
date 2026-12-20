@@ -262,7 +262,8 @@ export type BreakStatus =
   | 'wrong_playlist' // that slot played a different day's break instead
   | 'missed' // no play found while the log covers the whole window
   | 'pending' // not due yet, or the log does not cover the whole window yet
-  | 'no_log'; // no log file for the studio that was on air
+  | 'no_log' // no log file for the studio that was on air
+  | 'not_rostered'; // no show is rostered at that time, so nobody was expected to play it (set by the roster step)
 
 export type BreakResult = {
   minuteOfDay: number;

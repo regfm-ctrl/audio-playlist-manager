@@ -203,6 +203,12 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
     const before = r.minuteOfDay >= 5 ? rosterInfo.lookup(r.minuteOfDay - 5) : null;
     const m = here && here.studio === wanted ? here : before && before.studio === wanted ? before : here ?? before;
     const row: BreakRow = { ...r, roster: m };
+    // No show is rostered at this time (e.g. before the first show of the morning): a break nobody
+    // played isn't a miss. Only applies when the week's roster was actually read.
+    if (!m && rosterInfo.available && ['missed', 'pending', 'no_log'].includes(r.status)) {
+      row.status = 'not_rostered';
+      row.note = 'No show is rostered at this time.';
+    }
     if (m && !['pending', 'no_log'].includes(r.status) && m.studio !== r.onAirStudio) {
       row.studioMismatch = true;
       row.flags = [...r.flags, `roster says ${m.studio}, but ${r.onAirStudio} was on air`];
@@ -210,8 +216,8 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
     return row;
   });
 
-  const summary = { total: results.length, on_time: 0, late: 0, early: 0, off_air: 0, wrong_playlist: 0, missed: 0, pending: 0, no_log: 0 } as BreakCheckPayload['summary'];
-  for (const r of results) summary[r.status]++;
+  const summary = { total: results.length, on_time: 0, late: 0, early: 0, off_air: 0, wrong_playlist: 0, missed: 0, pending: 0, no_log: 0, not_rostered: 0 } as BreakCheckPayload['summary'];
+  for (const r of breaks) summary[r.status]++;
 
   const payload: BreakCheckPayload = {
     date, weekday, weekdayName: WEEKDAY_NAMES[weekday], checkedAt: new Date().toISOString(),
@@ -234,7 +240,7 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
 export function totalsByPresenter(breaks: BreakRow[]): PresenterTotals[] {
   const map = new Map<string, PresenterTotals>();
   for (const b of breaks) {
-    if (!b.roster || b.status === 'pending' || b.status === 'no_log') continue;
+    if (!b.roster || b.status === 'pending' || b.status === 'no_log' || b.status === 'not_rostered') continue;
     const key = b.roster.presenter || '(unknown)';
     let t = map.get(key);
     if (!t) map.set(key, (t = { presenter: key, automated: b.roster.automated, breaks: 0, played: 0, offTime: 0, missed: 0, notHeard: 0 }));
