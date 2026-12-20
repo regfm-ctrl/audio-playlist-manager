@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth';
-import { getStoredBreakCheck, isValidDate, melbourneNow, runBreakCheck } from '@/lib/break-check';
+import { getPresenterSummary, getStoredBreakCheck, isValidDate, melbourneNow, runBreakCheck } from '@/lib/break-check';
 
 // Admin only. GET returns the saved check for a date (or null).
 // POST {date} reads the studios' logs now and saves a fresh check.
@@ -18,6 +18,11 @@ async function adminOnly(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const denied = await adminOnly(req);
   if (denied) return denied;
+  const summaryDays = parseInt(req.nextUrl.searchParams.get('summary') || '', 10);
+  if (summaryDays > 0) {
+    try { return NextResponse.json(await getPresenterSummary(Math.min(summaryDays, 90))); }
+    catch (err: any) { return NextResponse.json({ error: err?.message ?? 'Could not load the summary' }, { status: 500 }); }
+  }
   const date = req.nextUrl.searchParams.get('date') || melbourneNow().date;
   if (!isValidDate(date)) return NextResponse.json({ error: 'Bad date' }, { status: 400 });
   try {

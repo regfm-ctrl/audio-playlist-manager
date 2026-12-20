@@ -2,6 +2,7 @@ import { sql } from '@/lib/db';
 import { getValidAccessToken } from '@/lib/google-tokens';
 import { parseBreakDay, parseBreakTime } from '@/lib/break-time';
 import { BREAK_LOG_FOLDERS } from '@/lib/break-check-config';
+import { loadRosterForDate, RosterMatch } from '@/lib/roster';
 import {
   BREAK_RULES, BreakResult, BreakStatus, ExpectedBreak, ExtraPlay, ParsedLog, STUDIOS, Studio,
   evaluateBreaks, parseRadioBossLog,
@@ -26,6 +27,18 @@ export type LogInfo = {
   error?: string;
 };
 
+export type BreakRow = BreakResult & { roster?: RosterMatch | null; studioMismatch?: boolean };
+
+export type PresenterTotals = {
+  presenter: string; // as rostered, e.g. "Mark & Tim"
+  automated: boolean;
+  breaks: number; // breaks that could be judged (not waiting, not no-log)
+  played: number;
+  offTime: number; // early or late
+  missed: number;
+  notHeard: number; // not on air + wrong playlist
+};
+
 export type BreakCheckPayload = {
   date: string;
   weekday: number;
@@ -34,8 +47,10 @@ export type BreakCheckPayload = {
   nowSec: number | null;
   logs: LogInfo[];
   onAirEvents: { studio: Studio; sec: number }[];
-  breaks: BreakResult[];
+  breaks: BreakRow[];
   extras: ExtraPlay[];
+  roster: { available: boolean; weekStart?: string; error?: string };
+  presenters: PresenterTotals[];
   summary: Record<BreakStatus, number> & { total: number };
   rules: typeof BREAK_RULES;
 };
@@ -178,6 +193,23 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
   const expected = await getExpectedBreaks(date);
   const { results, extras, onAir } = evaluateBreaks({ weekday, expected, logs, nowSec: isToday ? now.sec : null, isFuture });
 
+  // Who was rostered on for each break, and whether the studio matches.
+  const rosterInfo = await loadRosterForDate(date, now.date).catch((e: any) => ({ lookup: () => null, available: false, weekStart: undefined as string | undefined, error: String(e?.message ?? e) }));
+  const breaks: BreakRow[] = results.map((r) => {
+    // Shows hand over a minute or two after the hour, so a break right on a changeover could belong to
+    // either presenter. Prefer the one whose studio is actually on air (or played it).
+    const wanted = r.playedStudio ?? r.onAirStudio;
+    const here = rosterInfo.lookup(r.minuteOfDay);
+    const before = r.minuteOfDay >= 5 ? rosterInfo.lookup(r.minuteOfDay - 5) : null;
+    const m = here && here.studio === wanted ? here : before && before.studio === wanted ? before : here ?? before;
+    const row: BreakRow = { ...r, roster: m };
+    if (m && !['pending', 'no_log'].includes(r.status) && m.studio !== r.onAirStudio) {
+      row.studioMismatch = true;
+      row.flags = [...r.flags, `roster says ${m.studio}, but ${r.onAirStudio} was on air`];
+    }
+    return row;
+  });
+
   const summary = { total: results.length, on_time: 0, late: 0, early: 0, off_air: 0, wrong_playlist: 0, missed: 0, pending: 0, no_log: 0 } as BreakCheckPayload['summary'];
   for (const r of results) summary[r.status]++;
 
@@ -186,7 +218,9 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
     nowSec: isToday ? now.sec : null,
     logs: read.map((r) => r.info),
     onAirEvents: onAir.events.map((e) => ({ studio: e.studio, sec: e.sec })),
-    breaks: results, extras, summary, rules: BREAK_RULES,
+    breaks, extras, summary, rules: BREAK_RULES,
+    roster: { available: rosterInfo.available, weekStart: rosterInfo.weekStart, error: rosterInfo.error },
+    presenters: totalsByPresenter(breaks),
   };
 
   await sql`
@@ -195,6 +229,40 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
     ON CONFLICT (check_date) DO UPDATE SET result = EXCLUDED.result, checked_at = NOW()
   `;
   return payload;
+}
+
+export function totalsByPresenter(breaks: BreakRow[]): PresenterTotals[] {
+  const map = new Map<string, PresenterTotals>();
+  for (const b of breaks) {
+    if (!b.roster || b.status === 'pending' || b.status === 'no_log') continue;
+    const key = b.roster.presenter || '(unknown)';
+    let t = map.get(key);
+    if (!t) map.set(key, (t = { presenter: key, automated: b.roster.automated, breaks: 0, played: 0, offTime: 0, missed: 0, notHeard: 0 }));
+    t.breaks++;
+    if (b.status === 'on_time') t.played++;
+    else if (b.status === 'late' || b.status === 'early') t.offTime++;
+    else if (b.status === 'missed') t.missed++;
+    else t.notHeard++;
+  }
+  return [...map.values()].sort((a, b) => Number(a.automated) - Number(b.automated) || b.missed + b.notHeard - (a.missed + a.notHeard) || a.presenter.localeCompare(b.presenter));
+}
+
+// Presenter totals over the last N days of saved checks (today included).
+export async function getPresenterSummary(days: number): Promise<{ from: string; to: string; daysWithData: number; presenters: PresenterTotals[] }> {
+  await ensureBreakCheckTable();
+  const to = melbourneNow().date;
+  const from = addDays(to, -(days - 1));
+  const rows = (await sql`SELECT check_date, result FROM break_checks WHERE check_date >= ${from} AND check_date <= ${to} ORDER BY check_date`) as any[];
+  const map = new Map<string, PresenterTotals>();
+  for (const r of rows) {
+    for (const t of (r.result?.presenters ?? []) as PresenterTotals[]) {
+      let m = map.get(t.presenter);
+      if (!m) map.set(t.presenter, (m = { presenter: t.presenter, automated: t.automated, breaks: 0, played: 0, offTime: 0, missed: 0, notHeard: 0 }));
+      m.breaks += t.breaks; m.played += t.played; m.offTime += t.offTime; m.missed += t.missed; m.notHeard += t.notHeard;
+    }
+  }
+  const presenters = [...map.values()].sort((a, b) => Number(a.automated) - Number(b.automated) || b.missed + b.notHeard - (a.missed + a.notHeard) || a.presenter.localeCompare(b.presenter));
+  return { from, to, daysWithData: rows.length, presenters };
 }
 
 export async function getStoredBreakCheck(date: string): Promise<BreakCheckPayload | null> {

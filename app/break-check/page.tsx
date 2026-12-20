@@ -12,7 +12,10 @@ type BreakRow = {
   playedStudio: Studio | null; playedAtSec: number | null; offsetMinutes: number | null;
   expectedSpots: { sponsor: string; file: string }[]; playedSpots: string[]; missingSpots: { sponsor: string; file: string }[];
   stoppedEarly: { played: number; of: number } | null; wrongPlaylistName: string | null; flags: string[]; note: string;
+  roster?: { show: string; presenter: string; automated: boolean; studio: Studio; highlighted: boolean } | null;
+  studioMismatch?: boolean;
 };
+type PresenterTotals = { presenter: string; automated: boolean; breaks: number; played: number; offTime: number; missed: number; notHeard: number };
 type LogInfo = {
   studio: Studio; found: boolean; fileName?: string; modifiedTime?: string; rows?: number; lastSec?: number | null;
   restarts?: { exitSec: number; startedSec: number | null }[]; takeControlWithoutRelay?: { studio: Studio; sec: number }[];
@@ -22,6 +25,8 @@ type Payload = {
   date: string; weekdayName: string; checkedAt: string; nowSec: number | null; logs: LogInfo[];
   onAirEvents: { studio: Studio; sec: number }[]; breaks: BreakRow[];
   extras: { studio: Studio; startSec: number; name: string; reason: string }[];
+  roster?: { available: boolean; weekStart?: string; error?: string };
+  presenters?: PresenterTotals[];
   summary: Record<Status, number> & { total: number };
   rules: { onTimeMinutes: number; windowMinutes: number };
 };
@@ -52,6 +57,30 @@ function offsetText(min: number | null) {
   return t;
 }
 
+function PresenterTable({ rows, S }: { rows: PresenterTotals[]; S: Record<string, React.CSSProperties> }) {
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr><th style={S.th}>Presenter</th><th style={S.th}>Breaks</th><th style={S.th}>Played</th><th style={S.th}>Early / late</th><th style={S.th}>Missed</th><th style={S.th}>Not heard</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.presenter} style={{ opacity: p.automated ? 0.6 : 1 }}>
+              <td style={{ ...S.td, fontWeight: 500 }}>{p.presenter}{p.automated ? <span style={{ color: '#aaa', fontWeight: 400 }}> (automated)</span> : ''}</td>
+              <td style={S.td}>{p.breaks}</td>
+              <td style={{ ...S.td, color: STATUS.on_time.fg }}>{p.played}</td>
+              <td style={{ ...S.td, color: p.offTime ? STATUS.late.fg : '#bbb' }}>{p.offTime}</td>
+              <td style={{ ...S.td, color: p.missed ? STATUS.missed.fg : '#bbb', fontWeight: p.missed ? 600 : 400 }}>{p.missed}</td>
+              <td style={{ ...S.td, color: p.notHeard ? STATUS.off_air.fg : '#bbb', fontWeight: p.notHeard ? 600 : 400 }}>{p.notHeard}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function BreakCheckPage() {
   const [date, setDate] = useState<string | null>(null);
   const [today, setToday] = useState<string>('');
@@ -61,6 +90,7 @@ export default function BreakCheckPage() {
   const [error, setError] = useState('');
   const [role, setRole] = useState<string | null>(null);
   const [onlyProblems, setOnlyProblems] = useState(false);
+  const [week, setWeek] = useState<{ from: string; to: string; daysWithData: number; presenters: PresenterTotals[] } | null>(null);
   const [currentUser, setCurrentUser] = useState<{ username?: string } | null>(null);
 
   useEffect(() => {
@@ -93,6 +123,11 @@ export default function BreakCheckPage() {
   }, [run]);
 
   useEffect(() => { if (role === 'admin') load(); else if (role !== null) setLoading(false); }, [role, load]);
+  // Refresh the 7-day presenter totals whenever a check finishes.
+  useEffect(() => {
+    if (role !== 'admin') return;
+    fetch('/api/break-check?summary=7').then((r) => (r.ok ? r.json() : null)).then((j) => j && setWeek(j)).catch(() => {});
+  }, [role, data?.checkedAt]);
 
   const go = (d: string) => { setDate(d); setData(null); load(d); };
 
@@ -194,7 +229,7 @@ export default function BreakCheckPage() {
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                           <thead>
                             <tr>
-                              <th style={S.th}>Break</th><th style={S.th}>On air</th><th style={S.th}>Result</th><th style={S.th}>Played</th><th style={S.th}>Spots</th><th style={S.th}>Notes</th>
+                              <th style={S.th}>Break</th><th style={S.th}>Presenter</th><th style={S.th}>On air</th><th style={S.th}>Result</th><th style={S.th}>Played</th><th style={S.th}>Spots</th><th style={S.th}>Notes</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -203,7 +238,10 @@ export default function BreakCheckPage() {
                               return (
                                 <tr key={b.minuteOfDay}>
                                   <td style={{ ...S.td, fontWeight: 500, whiteSpace: 'nowrap' }}>{b.label}</td>
-                                  <td style={{ ...S.td, whiteSpace: 'nowrap' }}>{b.onAirStudio}{b.onAirAssumed ? <span style={{ color: '#aaa' }} title="No switch command yet today, so Bairnsdale is assumed"> *</span> : ''}</td>
+                                  <td style={{ ...S.td, fontSize: 12 }}>
+                                    {b.roster ? (<>{b.roster.presenter}<div style={{ fontSize: 11, color: '#888' }}>{b.roster.show}</div></>) : <span style={{ color: '#bbb' }}>—</span>}
+                                  </td>
+                                  <td style={{ ...S.td, whiteSpace: 'nowrap', color: b.studioMismatch ? '#b3261e' : undefined }}>{b.onAirStudio}{b.onAirAssumed ? <span style={{ color: '#aaa' }} title="No switch command yet today, so Bairnsdale is assumed"> *</span> : ''}</td>
                                   <td style={S.td}><span style={{ background: st.bg, color: st.fg, padding: '2px 8px', borderRadius: 6, fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}>{st.label}</span></td>
                                   <td style={{ ...S.td, whiteSpace: 'nowrap' }}>
                                     {b.playedAtSec !== null ? (<>{fmtClock(b.playedAtSec, true)}<div style={{ fontSize: 11, color: '#888' }}>{offsetText(b.offsetMinutes)}{b.playedStudio && b.playedStudio !== b.onAirStudio ? ` · ${b.playedStudio}` : ''}</div></>) : <span style={{ color: '#bbb' }}>—</span>}
@@ -226,6 +264,30 @@ export default function BreakCheckPage() {
                       Only breaks that went out while their studio was on air count as heard. * = no switch command yet that day, so Bairnsdale is assumed.
                     </p>
                   </div>
+
+                  {data.roster && !data.roster.available && (
+                    <div style={{ ...S.card, fontSize: 13, color: '#8a5a00', background: '#fff8e8' }}>
+                      Presenter names are not showing: {data.roster.error || 'the roster could not be read.'}
+                    </div>
+                  )}
+                  {data.roster?.available && data.roster.error && (
+                    <div style={{ ...S.card, fontSize: 12, color: '#8a5a00', background: '#fff8e8' }}>Roster note: {data.roster.error}</div>
+                  )}
+
+                  {data.presenters && data.presenters.length > 0 && (
+                    <div style={S.card}>
+                      <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>By presenter, this day</div>
+                      <PresenterTable rows={data.presenters} S={S} />
+                    </div>
+                  )}
+
+                  {week && week.presenters.length > 0 && (
+                    <div style={S.card}>
+                      <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 2 }}>By presenter, last 7 days</div>
+                      <p style={{ fontSize: 11, color: '#999', margin: '0 0 8px' }}>{week.daysWithData} day{week.daysWithData === 1 ? '' : 's'} checked so far. Only judged breaks are counted (not those still waiting).</p>
+                      <PresenterTable rows={week.presenters} S={S} />
+                    </div>
+                  )}
 
                   {data.extras.length > 0 && (
                     <div style={S.card}>
