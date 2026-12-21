@@ -30,6 +30,7 @@ export const BREAK_RULES = {
   windowMinutes: 45, // a break played within this window of its slot still counts as that break
   itemsSettleMinutes: 5, // today's log must reach this far past a break's start before its spots are judged
   duplicateSeconds: 10, // two starts of the same break this close together are one play
+  changeoverMinutes: 10, // studio changeovers happen after the news, so a break on the hour belongs to the studio switched to within this many minutes
 };
 
 // ---------- reading the file ----------
@@ -308,7 +309,14 @@ export function evaluateBreaks(input: EvaluateInput): { results: BreakResult[]; 
   for (const b of sorted) {
     const slotSec = b.minuteOfDay * 60;
     const label = fmtClock(slotSec);
-    const air = onAir.at(slotSec);
+    let air = onAir.at(slotSec);
+    // Studio changeovers happen after the news, so the first break of the hour is played by the
+    // studio being switched to. If the switch comes within the first few minutes, judge the break
+    // against that studio rather than the one still on air at the exact scheduled minute.
+    if (b.minuteOfDay % 60 === 0) {
+      const sw = onAir.events.find((e) => e.sec > slotSec && e.sec <= slotSec + BREAK_RULES.changeoverMinutes * 60);
+      if (sw) air = { studio: sw.studio, assumed: false };
+    }
     const base: BreakResult = {
       minuteOfDay: b.minuteOfDay, label, status: 'pending', onAirStudio: air.studio, onAirAssumed: air.assumed,
       playedStudio: null, playedAtSec: null, offsetMinutes: null,
@@ -319,9 +327,10 @@ export function evaluateBreaks(input: EvaluateInput): { results: BreakResult[]; 
     // The break's own plays (right day-name and time) near the slot.
     const sameBreak = allPlays.filter((p) => p.day === weekday && p.minuteOfDay === b.minuteOfDay && Math.abs(p.startSec - slotSec) <= win);
     // Prefer one that went out while its studio was on air, then the closest in time.
+    // On a changeover, the studio being switched to comes first.
     const scored = sameBreak
-      .map((p) => ({ p, heard: onAir.at(p.startSec).studio === p.studio }))
-      .sort((x, y) => Number(y.heard) - Number(x.heard) || Math.abs(x.p.startSec - slotSec) - Math.abs(y.p.startSec - slotSec));
+      .map((p) => ({ p, heard: onAir.at(p.startSec).studio === p.studio, ours: p.studio === air.studio }))
+      .sort((x, y) => Number(y.ours && y.heard) - Number(x.ours && x.heard) || Number(y.heard) - Number(x.heard) || Math.abs(x.p.startSec - slotSec) - Math.abs(y.p.startSec - slotSec));
     const pick = scored[0];
 
     if (pick) {
@@ -331,6 +340,8 @@ export function evaluateBreaks(input: EvaluateInput): { results: BreakResult[]; 
       base.playedAtSec = p.startSec;
       base.offsetMinutes = Math.round(((p.startSec - slotSec) / 60) * 10) / 10;
       base.playedSpots = p.itemsPlayed;
+      // When it went out on air, the studio that played it is the studio that was on air.
+      if (pick.heard) { base.onAirStudio = p.studio; base.onAirAssumed = false; }
       if (!pick.heard) {
         base.status = 'off_air';
         base.note = `Played in ${p.studio}, but ${onAir.at(p.startSec).studio} was on air.`;
