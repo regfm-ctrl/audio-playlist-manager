@@ -82,6 +82,14 @@ function PresenterTable({ rows, S }: { rows: PresenterTotals[]; S: Record<string
   );
 }
 
+// "roster says X, but Y was on air" -> "Roster says X, but Y was on air."
+function tidyNote(s: string): string {
+  const x = (s || '').trim();
+  if (!x) return '';
+  const cap = x.charAt(0).toUpperCase() + x.slice(1);
+  return /[.!?"]$/.test(cap) ? cap : cap + '.';
+}
+
 export default function BreakCheckPage() {
   const [date, setDate] = useState<string | null>(null);
   const [today, setToday] = useState<string>('');
@@ -253,7 +261,7 @@ export default function BreakCheckPage() {
                                     {b.missingSpots.length > 0 && <div style={{ color: '#b3261e' }}>Not heard: {b.missingSpots.map((s) => `${s.sponsor} (${s.file.replace(/\.[a-z0-9]{3,4}$/i, '')})`).join(', ')}</div>}
                                     {b.playedSpots.length === 0 && b.missingSpots.length === 0 && <span style={{ color: '#bbb' }}>{b.expectedSpots.map((s) => s.sponsor).join(', ') || '—'}</span>}
                                   </td>
-                                  <td style={{ ...S.td, fontSize: 12, color: '#666' }}>{[b.note, ...b.flags].filter(Boolean).join(' · ')}</td>
+                                  <td style={{ ...S.td, fontSize: 12, color: '#666' }}>{[b.note, ...b.flags].map(tidyNote).filter(Boolean).map((n, i) => <div key={i}>{n}</div>)}</td>
                                 </tr>
                               );
                             })}
