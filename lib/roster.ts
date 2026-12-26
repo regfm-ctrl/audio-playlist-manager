@@ -41,6 +41,11 @@ export type RosterMatch = {
   automated: boolean;
   studio: 'Bairnsdale' | 'Lakes Entrance';
   highlighted: boolean;
+  // When the show runs, so other systems can tell when it has finished ("12:00" to "15:00"; endDate is the day it ends on).
+  date: string;
+  start: string;
+  end: string;
+  endDate: string;
 };
 
 export function mondayOf(date: string): string {
@@ -162,6 +167,7 @@ export async function loadRosterForDate(date: string, nowDate: string): Promise<
         return {
           slotId: s.id, show: s.show, presenter: s.presenter_text, automated: s.automated,
           studio: s.studio === 'L' ? 'Lakes Entrance' : 'Bairnsdale', highlighted: s.highlighted,
+          date: s.date, start: s.start, end: s.end, endDate: s.end_date,
         };
       }
     }
