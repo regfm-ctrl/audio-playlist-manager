@@ -208,12 +208,11 @@ export async function runBreakCheck(date: string): Promise<BreakCheckPayload> {
   // Who was rostered on for each break, and whether the studio matches.
   const rosterInfo = await loadRosterForDate(date, now.date).catch((e: any) => ({ lookup: () => null, available: false, weekStart: undefined as string | undefined, error: String(e?.message ?? e) }));
   const breaks: BreakRow[] = results.map((r) => {
-    // Shows hand over a minute or two after the hour, so a break right on a changeover could belong to
-    // either presenter. Prefer the one whose studio is actually on air (or played it).
-    const wanted = r.playedStudio ?? r.onAirStudio;
+    // A break scheduled on a changeover (e.g. 12:00pm) belongs to the show that starts then, whichever studio
+    // happens to be on air. Only if nothing is rostered at that minute do we fall back to the show 5 minutes earlier.
     const here = rosterInfo.lookup(r.minuteOfDay);
     const before = r.minuteOfDay >= 5 ? rosterInfo.lookup(r.minuteOfDay - 5) : null;
-    const m = here && here.studio === wanted ? here : before && before.studio === wanted ? before : here ?? before;
+    const m = here ?? before;
     const row: BreakRow = { ...r, roster: m };
     // No show is rostered at this time (e.g. before the first show of the morning): a break nobody
     // played isn't a miss. Only applies when the week's roster was actually read.
