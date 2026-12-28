@@ -76,8 +76,8 @@ export default function StudioLogsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [studio, setStudio] = useState<'all' | Studio>('all');
-  const [view, setView] = useState('breaks');
-  const [enabled, setEnabled] = useState<Set<EType>>(new Set(VIEWS[0].types as EType[]));
+  const [view, setView] = useState('');
+  const [enabled, setEnabled] = useState<Set<EType>>(new Set());
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -139,18 +139,20 @@ export default function StudioLogsPage() {
     return out;
   }, [data]);
 
+  const nothingPicked = enabled.size === 0 && !q.trim();
   const shown = useMemo(() => {
+    if (nothingPicked) return [];
     const f = parseHm(from), t = parseHm(to);
     const needle = q.trim().toLowerCase();
     return (data?.events ?? []).filter((e) => {
       if (studio !== 'all' && e.studio !== studio) return false;
-      if (!enabled.has(e.type)) return false;
+      if (enabled.size > 0 && !enabled.has(e.type)) return false;
       if (f !== null && e.sec < f) return false;
       if (t !== null && e.sec > t + 59) return false;
       if (needle && !(e.title + ' ' + e.detail + ' ' + e.studio + ' ' + TYPE_BY_KEY[e.type].label).toLowerCase().includes(needle)) return false;
       return true;
     });
-  }, [data, studio, enabled, q, from, to]);
+  }, [data, studio, enabled, q, from, to, nothingPicked]);
 
   const S: Record<string, React.CSSProperties> = {
     app: { display: 'flex', height: '100vh', background: '#2a2a2c', fontFamily: 'var(--font-sans)', overflow: 'hidden' },
@@ -247,9 +249,9 @@ export default function StudioLogsPage() {
                   </div>
 
                   <div style={{ ...S.card, padding: 0 }}>
-                    <div style={{ padding: '10px 14px', fontSize: 12, color: '#888', borderBottom: '0.5px solid #eee' }}>{shown.length} of {data.events.length} events</div>
+                    <div style={{ padding: '10px 14px', fontSize: 12, color: '#888', borderBottom: '0.5px solid #eee' }}>{nothingPicked ? `${data.events.length} events in the logs` : `${shown.length} of ${data.events.length} events`}</div>
                     {shown.length === 0 ? (
-                      <p style={{ padding: 20, color: '#888', fontSize: 13, margin: 0 }}>Nothing matches. Try another view or clear the search.</p>
+                      <p style={{ padding: 20, color: '#888', fontSize: 13, margin: 0 }}>{nothingPicked ? 'Pick a view or an event type above, or type a search, to see the log.' : 'Nothing matches. Try another view or clear the search.'}</p>
                     ) : (
                       <div style={{ overflowX: 'auto' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
