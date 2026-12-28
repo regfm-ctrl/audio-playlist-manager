@@ -313,9 +313,10 @@ export function evaluateBreaks(input: EvaluateInput): { results: BreakResult[]; 
     // Studio changeovers happen after the news, so the first break of the hour is played by the
     // studio being switched to. If the switch comes within the first few minutes, judge the break
     // against that studio rather than the one still on air at the exact scheduled minute.
+    let changeoverSwitchSec: number | null = null;
     if (b.minuteOfDay % 60 === 0) {
       const sw = onAir.events.find((e) => e.sec > slotSec && e.sec <= slotSec + BREAK_RULES.changeoverMinutes * 60);
-      if (sw) air = { studio: sw.studio, assumed: false };
+      if (sw) { air = { studio: sw.studio, assumed: false }; changeoverSwitchSec = sw.sec; }
     }
     const base: BreakResult = {
       minuteOfDay: b.minuteOfDay, label, status: 'pending', onAirStudio: air.studio, onAirAssumed: air.assumed,
@@ -329,7 +330,14 @@ export function evaluateBreaks(input: EvaluateInput): { results: BreakResult[]; 
     // Prefer one that went out while its studio was on air, then the closest in time.
     // On a changeover, the studio being switched to comes first.
     const scored = sameBreak
-      .map((p) => ({ p, heard: onAir.at(p.startSec).studio === p.studio, ours: p.studio === air.studio }))
+      .map((p) => ({
+        p,
+        // On a changeover the break can start a few seconds/minutes before the relay switches to the new studio
+        // (it is the new studio's automatic break). Count it as heard if its studio is the one switched to shortly after.
+        heard: onAir.at(p.startSec).studio === p.studio
+          || (changeoverSwitchSec !== null && p.studio === air.studio && changeoverSwitchSec >= p.startSec && changeoverSwitchSec - p.startSec <= 5 * 60),
+        ours: p.studio === air.studio,
+      }))
       .sort((x, y) => Number(y.ours && y.heard) - Number(x.ours && x.heard) || Number(y.heard) - Number(x.heard) || Math.abs(x.p.startSec - slotSec) - Math.abs(y.p.startSec - slotSec));
     const pick = scored[0];
 
