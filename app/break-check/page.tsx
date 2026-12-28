@@ -172,6 +172,7 @@ export default function BreakCheckPage() {
           <a href="/rebalance" style={S.navItem}><Icon d="M3 5h7M8 3l2 2-2 2M13 11H6M8 13l-2-2 2-2" /> Rebalance</a>
           <a href="/admin" style={S.navItem}><Icon d="M8 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 13c0-2.76 2.24-5 5-5s5 2.24 5 5" /> Admin</a>
           <a href="/break-check" style={S.navItemActive}><Icon d="M8 2l5.5 2.5v4c0 3.5-2.3 5.9-5.5 7-3.2-1.1-5.5-3.5-5.5-7v-4zM6 8l1.5 1.5L10.5 6.5" /> Break Check</a>
+          <a href="/studio-logs" style={S.navItem}><Icon d="M3 3h10v10H3zM5.5 6h5M5.5 8.5h5M5.5 11h3" /> Studio Logs</a>
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ padding: '8px 12px', borderTop: '0.5px solid #3a3a3c', color: '#666', fontSize: 13 }}>{currentUser?.username ?? ''}</div>
@@ -309,7 +310,7 @@ export default function BreakCheckPage() {
                   )}
 
                   <div style={S.card}>
-                    <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>Studio logs</div>
+                    <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>Studio logs{date ? <a href={`/studio-logs?date=${date}`} style={{ fontSize: 12, fontWeight: 400, color: '#0071e3', marginLeft: 10, textDecoration: 'none' }}>Open the full log →</a> : null}</div>
                     {data.logs.map((l) => (
                       <div key={l.studio} style={{ fontSize: 13, padding: '6px 0', borderTop: '0.5px solid #eee' }}>
                         <strong>{l.studio}</strong>{' '}
