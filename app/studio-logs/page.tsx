@@ -62,6 +62,10 @@ function Highlight({ text, q }: { text: string; q: string }) {
   return <>{parts.map((p, i) => (p.toLowerCase() === q.toLowerCase() ? <mark key={i} style={{ background: '#ffe58a', padding: 0 }}>{p}</mark> : p))}</>;
 }
 
+const STATUS_TEXT: Record<string, string> = {
+  on_time: 'Played on time', late: 'Played late', early: 'Played early', off_air: 'Not on air', wrong_playlist: 'Wrong break played',
+  missed: 'Missed', pending: 'Waiting', no_log: 'No log yet', not_rostered: 'Not rostered',
+};
 const VERDICT_STYLE: Record<string, { bg: string; fg: string }> = {
   on_time: { bg: '#e3f5e8', fg: '#1b6e3a' }, late: { bg: '#fff1d6', fg: '#8a5a00' }, early: { bg: '#fff1d6', fg: '#8a5a00' },
   off_air: { bg: '#fde7e7', fg: '#b3261e' }, wrong_playlist: { bg: '#fde7e7', fg: '#b3261e' }, missed: { bg: '#fde7e7', fg: '#b3261e' },
@@ -275,7 +279,7 @@ export default function StudioLogsPage() {
                                         <>
                                           {pl && pl !== 'unknown' && pl !== 'none' && <span style={{ marginLeft: 8, background: '#e3f5e8', color: '#1b6e3a', padding: '1px 7px', borderRadius: 6, fontSize: 11, fontWeight: 500 }}>played {fmtClock(pl.sec, true)} · {pl.studio}</span>}
                                           {pl === 'none' && <span style={{ marginLeft: 8, background: '#fff1d6', color: '#8a5a00', padding: '1px 7px', borderRadius: 6, fontSize: 11, fontWeight: 500 }}>no play record in this log</span>}
-                                          {v && <span style={{ marginLeft: 8, background: vs?.bg ?? '#eef0f3', color: vs?.fg ?? '#666', padding: '1px 7px', borderRadius: 6, fontSize: 11, fontWeight: 500 }}>Break Check: {v.label}</span>}
+                                          {v && <span style={{ marginLeft: 8, background: vs?.bg ?? '#eef0f3', color: vs?.fg ?? '#666', padding: '1px 7px', borderRadius: 6, fontSize: 11, fontWeight: 500 }}>Break Check: {STATUS_TEXT[v.status] ?? v.status}</span>}
                                         </>
                                       );
                                     })()}
